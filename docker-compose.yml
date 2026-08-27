@@ -1,0 +1,18 @@
+services:
+  auth-service:
+    build: .
+    ports: ["8081:8081"]
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/auth_db
+      DB_USER: barber
+      DB_PASSWORD: barber
+      REDIS_HOST: redis
+      RABBIT_HOST: rabbitmq
+    depends_on:
+      postgres: { condition: service_healthy }
+  postgres:
+    image: postgres:17-alpine
+    environment: { POSTGRES_DB: auth_db, POSTGRES_USER: barber, POSTGRES_PASSWORD: barber }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U barber"], interval: 5s, timeout: 3s, retries: 10 }
+  redis: { image: redis:7-alpine }
+  rabbitmq: { image: rabbitmq:4-management-alpine }

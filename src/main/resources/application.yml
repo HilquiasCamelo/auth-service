@@ -1,0 +1,21 @@
+server:
+  port: ${SERVER_PORT:8081}
+spring:
+  application.name: auth-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/auth_db}
+    username: ${DB_USER:barber}
+    password: ${DB_PASSWORD:barber}
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate
+  data.redis.host: ${REDIS_HOST:localhost}
+  rabbitmq.host: ${RABBIT_HOST:localhost}
+management:
+  endpoints.web.exposure.include: health,info,prometheus
+  tracing.sampling.probability: ${TRACING_SAMPLE_RATE:1.0}
+  zipkin.tracing.endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+auth:
+  access-ttl: ${ACCESS_TOKEN_TTL:PT15M}
+  refresh-ttl: ${REFRESH_TOKEN_TTL:P30D}
+springdoc.swagger-ui.path: /swagger-ui.html
