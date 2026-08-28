@@ -53,6 +53,7 @@ class AuthServiceTest {
 
     assertThat(tokens.accessToken()).isEqualTo("access-token");
     assertThat(tokens.roles()).containsExactly("CUSTOMER");
+    assertThat(tokens.tenantId()).isNull();
     var user = ArgumentCaptor.forClass(UserAccount.class);
     verify(users).save(user.capture());
     assertThat(user.getValue().getEmail()).isEqualTo("user@example.com");
@@ -105,6 +106,46 @@ class AuthServiceTest {
     service.changePassword(id, new ChangePassword("current", "new-password"));
 
     assertThat(user.getPasswordHash()).isEqualTo("new-encoded");
+  }
+
+  @Test
+  void customerCanSelectTenantAndReceivesScopedToken() {
+    var id = UUID.randomUUID();
+    var user = user(true);
+    when(users.findById(id)).thenReturn(Optional.of(user));
+
+    var tokens = service.selectTenant(id, new SelectTenant(" tenant-bravus ", "android"));
+
+    assertThat(user.getTenantId()).isEqualTo("tenant-bravus");
+    assertThat(tokens.tenantId()).isEqualTo("tenant-bravus");
+  }
+
+  @Test
+  void nonCustomerCannotSelectTenant() {
+    var id = UUID.randomUUID();
+    var user = user(true);
+    user.setRoles(new HashSet<>(Set.of("TENANT_ADMIN")));
+    when(users.findById(id)).thenReturn(Optional.of(user));
+
+    assertThatThrownBy(() -> service.selectTenant(id, new SelectTenant("tenant-b", "web")))
+      .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  }
+
+  @Test
+  void accessUpdateRevokesExistingSessions() {
+    var id = UUID.randomUUID();
+    var user = user(true);
+    user.setId(id);
+    var session = RefreshSession.builder().id(UUID.randomUUID()).userId(id).tokenHash("hash")
+      .expiresAt(Instant.now().plusSeconds(60)).revoked(false).createdAt(Instant.now()).build();
+    when(users.findById(id)).thenReturn(Optional.of(user));
+    when(sessions.findAll()).thenReturn(java.util.List.of(session));
+
+    service.updateAccess(id, new AccessUpdate(Set.of("TENANT_ADMIN"), "tenant-a"));
+
+    assertThat(user.getRoles()).containsExactly("TENANT_ADMIN");
+    assertThat(user.getTenantId()).isEqualTo("tenant-a");
+    assertThat(session.isRevoked()).isTrue();
   }
 
   private UserAccount user(boolean enabled) {

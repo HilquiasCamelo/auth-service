@@ -60,15 +60,31 @@ public class AuthService {
     if (!passwords.matches(request.currentPassword(), user.getPasswordHash())) throw new BadCredentialsException("Invalid password");
     user.setPasswordHash(passwords.encode(request.newPassword()));
   }
+  public Tokens selectTenant(UUID userId, SelectTenant request) {
+    var user = users.findById(userId).orElseThrow();
+    if (!user.getRoles().equals(Set.of("CUSTOMER"))) {
+      throw new org.springframework.security.access.AccessDeniedException("Only customers may select a tenant");
+    }
+    user.setTenantId(request.tenantId().trim());
+    return issue(user, request.device());
+  }
+  public void updateAccess(UUID userId, AccessUpdate request) {
+    var user = users.findById(userId).orElseThrow();
+    user.setRoles(new HashSet<>(request.roles()));
+    user.setTenantId(request.tenantId() == null || request.tenantId().isBlank() ? null : request.tenantId().trim());
+    sessions.findAll().stream().filter(session -> session.getUserId().equals(userId))
+      .forEach(session -> session.setRevoked(true));
+  }
   private Tokens issue(UserAccount user, String device) {
     var now = Instant.now(); var expires = now.plus(accessTtl);
     var claims = JwtClaimsSet.builder().issuer("barberflow-auth").issuedAt(now).expiresAt(expires)
-      .subject(user.getId().toString()).claim("email", user.getEmail()).claim("roles", user.getRoles()).build();
-    var access = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(() -> "RS256").build(), claims)).getTokenValue();
+      .subject(user.getId().toString()).claim("email", user.getEmail()).claim("roles", user.getRoles());
+    if (user.getTenantId() != null) claims.claim("tenant_id", user.getTenantId());
+    var access = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(() -> "RS256").build(), claims.build())).getTokenValue();
     var refresh = UUID.randomUUID() + "." + UUID.randomUUID();
     sessions.save(RefreshSession.builder().id(UUID.randomUUID()).userId(user.getId()).tokenHash(hash(refresh))
       .expiresAt(now.plus(refreshTtl)).revoked(false).device(device).createdAt(now).build());
-    return new Tokens("Bearer", access, accessTtl.toSeconds(), refresh, Set.copyOf(user.getRoles()));
+    return new Tokens("Bearer", access, accessTtl.toSeconds(), refresh, Set.copyOf(user.getRoles()), user.getTenantId());
   }
   private String hash(String value) {
     try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))); }

@@ -23,6 +23,13 @@ public class AuthController {
   @PutMapping("/api/v1/auth/password") @ResponseStatus(HttpStatus.NO_CONTENT)
   void password(@org.springframework.security.core.annotation.AuthenticationPrincipal Jwt jwt,
                 @Valid @RequestBody ChangePassword request) { auth.changePassword(UUID.fromString(jwt.getSubject()), request); }
+  @PutMapping("/api/v1/auth/tenant")
+  Tokens tenant(@org.springframework.security.core.annotation.AuthenticationPrincipal Jwt jwt,
+                @Valid @RequestBody SelectTenant request) {
+    return auth.selectTenant(UUID.fromString(jwt.getSubject()), request);
+  }
+  @PutMapping("/api/v1/auth/admin/users/{id}/access") @ResponseStatus(HttpStatus.NO_CONTENT)
+  void access(@PathVariable UUID id, @Valid @RequestBody AccessUpdate request) { auth.updateAccess(id, request); }
   @GetMapping("/.well-known/jwks.json") Map<String,Object> jwks() {
     return new JWKSet(rsaKey.toPublicJWK()).toJSONObject();
   }

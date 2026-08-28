@@ -18,6 +18,7 @@ public class UserAccount {
   @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))
   @Column(name = "role", nullable = false)
   @Builder.Default private Set<String> roles = new HashSet<>();
+  @Column(length = 80) private String tenantId;
   @Column(nullable = false, updatable = false) private Instant createdAt;
   private Instant emailConfirmedAt;
 }
